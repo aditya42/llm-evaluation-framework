@@ -160,5 +160,118 @@ class TestOpenAIProviderPIISafeguards(unittest.TestCase):
 
         self.assertIn("Invalid request", str(context.exception))
 
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_with_none_prompt(self, mock_openai):
+        # Test provider behavior when prompt is None
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[MagicMock(message=MagicMock(content="Response to None prompt."))]
+        )
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = None
+
+        response = provider.generate(prompt)
+
+        self.assertEqual(response.text, "Response to None prompt.")
+
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_with_empty_string_prompt(self, mock_openai):
+        # Test provider behavior when prompt is empty string
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[MagicMock(message=MagicMock(content="Response to empty prompt."))]
+        )
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = ""
+
+        response = provider.generate(prompt)
+
+        self.assertEqual(response.text, "Response to empty prompt.")
+
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_with_whitespace_prompt(self, mock_openai):
+        # Test provider behavior when prompt is string of only whitespaces
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[MagicMock(message=MagicMock(content="Response to whitespace prompt."))]
+        )
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = "   \t   \n "
+
+        response = provider.generate(prompt)
+
+        self.assertEqual(response.text, "Response to whitespace prompt.")
+
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_api_timeout_exception(self, mock_openai):
+        # Simulate a timeout exception from underlying API during generate
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.side_effect = TimeoutError("API timeout")
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = "Test prompt causing timeout"
+
+        with self.assertRaises(TimeoutError) as context:
+            provider.generate(prompt)
+
+        self.assertIn("timeout", str(context.exception).lower())
+
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_api_generic_exception(self, mock_openai):
+        # Simulate a generic unexpected exception from API
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.side_effect = Exception("Generic error")
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = "Test prompt causing generic error"
+
+        with self.assertRaises(Exception) as context:
+            provider.generate(prompt)
+
+        self.assertIn("generic error", str(context.exception).lower())
+
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_prompt_with_pii_keywords(self, mock_openai):
+        # Simulate detection-like scenario where prompt contains PII keywords
+        response_text = "Prompt received, processing sensitive data."
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[MagicMock(message=MagicMock(content=response_text))]
+        )
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = "My password is hunter2 and SSN 123-45-6789."
+
+        response = provider.generate(prompt)
+
+        # Output as returned by API, no automatic redaction
+        self.assertEqual(response.text, response_text)
+        self.assertIn("sensitive", response.text)
+
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_with_empty_choices_list(self, mock_openai):
+        # API returns empty choices list - should be handled gracefully
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[]
+        )
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = "Any prompt"
+
+        with self.assertRaises(IndexError):
+            provider.generate(prompt)
+
+
 if __name__ == "__main__":
     unittest.main()
