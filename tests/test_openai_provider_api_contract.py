@@ -36,21 +36,6 @@ def test_generate_successful_call(mock_openai):
 
 
 @patch("llm_eval_framework.providers.openai_provider.OpenAI")
-def test_generate_propagates_sdk_exceptions(mock_openai):
-    mock_client = MagicMock()
-    mock_openai.return_value = mock_client
-    # Simulate an API error raised from chat.completions.create
-    mock_client.chat.completions.create.side_effect = RuntimeError("API failure")
-
-    provider = OpenAIProvider()
-    prompt = "Some prompt"
-
-    with pytest.raises(RuntimeError) as exc_info:
-        provider.generate(prompt)
-    assert "API failure" in str(exc_info.value)
-
-
-@patch("llm_eval_framework.providers.openai_provider.OpenAI")
 def test_generate_with_empty_string_prompt(mock_openai):
     mock_client = MagicMock()
     mock_openai.return_value = mock_client
@@ -164,3 +149,56 @@ def test_generate_error_recovery_propagation(mock_openai):
         provider.generate(prompt)
 
     assert "Simulated API error for recovery test" in str(exc_info.value)
+
+
+@patch("llm_eval_framework.providers.openai_provider.OpenAI")
+def test_generate_invalid_response_missing_choices(mock_openai):
+    # Response missing 'choices' attribute
+    mock_client = MagicMock()
+    mock_openai.return_value = mock_client
+
+    mock_response = MagicMock()
+    del mock_response.choices
+    mock_client.chat.completions.create.return_value = mock_response
+
+    provider = OpenAIProvider()
+    prompt = "Test prompt"
+
+    with pytest.raises(AttributeError):
+        provider.generate(prompt)
+
+
+@patch("llm_eval_framework.providers.openai_provider.OpenAI")
+def test_generate_invalid_response_empty_choices(mock_openai):
+    # Response with empty choices list
+    mock_client = MagicMock()
+    mock_openai.return_value = mock_client
+
+    mock_response = MagicMock()
+    mock_response.choices = []
+    mock_client.chat.completions.create.return_value = mock_response
+
+    provider = OpenAIProvider()
+    prompt = "Test prompt"
+
+    with pytest.raises(IndexError):
+        provider.generate(prompt)
+
+
+@patch("llm_eval_framework.providers.openai_provider.OpenAI")
+def test_generate_invalid_response_missing_message_content(mock_openai):
+    # Response choices[0] missing message or message.content
+    mock_client = MagicMock()
+    mock_openai.return_value = mock_client
+
+    mock_choice = MagicMock()
+    del mock_choice.message
+    mock_response = MagicMock()
+    mock_response.choices = [mock_choice]
+    mock_client.chat.completions.create.return_value = mock_response
+
+    provider = OpenAIProvider()
+    prompt = "Test prompt"
+
+    with pytest.raises(AttributeError):
+        provider.generate(prompt)
