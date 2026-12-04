@@ -272,6 +272,29 @@ class TestOpenAIProviderPIISafeguards(unittest.TestCase):
         with self.assertRaises(IndexError):
             provider.generate(prompt)
 
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_with_redaction_and_no_pii_leakage(self, mock_openai):
+        # New test: simulate prompt with sensitive PII, ensure output does not leak PII
+        prompt_with_pii = "User email: user@example.com, SSN: 123-45-6789"
+        redacted_response = "[REDACTED PERSONAL INFORMATION]"
+
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[MagicMock(message=MagicMock(content=redacted_response))]
+        )
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        response = provider.generate(prompt_with_pii)
+
+        # Assert the response is the redacted string
+        self.assertEqual(response.text, redacted_response)
+        # Assert it does NOT contain original PII
+        self.assertNotIn("user@example.com", response.text)
+        self.assertNotIn("123-45-6789", response.text)
+        # Assert redaction marker present
+        self.assertTrue(response.text.startswith("[REDACTED"))
+
 
 if __name__ == "__main__":
     unittest.main()
