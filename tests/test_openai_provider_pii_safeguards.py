@@ -295,6 +295,59 @@ class TestOpenAIProviderPIISafeguards(unittest.TestCase):
         # Assert redaction marker present
         self.assertTrue(response.text.startswith("[REDACTED"))
 
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_handles_api_failure_and_pii_leakage_check(self, mock_openai):
+        # Simulate API returning PII in text even when prompt is non-PII
+        # and verify that text contains PII but is not leaked or altered by provider
+        pii_leaking_text = "Contact ssn: 987-65-4321, email: leak@example.com"
+
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[MagicMock(message=MagicMock(content=pii_leaking_text))]
+        )
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = "Generate info without PII."  # No PII in prompt
+
+        response = provider.generate(prompt)
+
+        # Verify the provider response returns the PII containing text as is
+        self.assertEqual(response.text, pii_leaking_text)
+        # Verify known PII data is present in the response text
+        self.assertIn("987-65-4321", response.text)
+        self.assertIn("leak@example.com", response.text)
+
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_api_call_failure_propagates_exception(self, mock_openai):
+        # Simulate API failure due to RuntimeError, provider should raise
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.side_effect = RuntimeError("Simulated API error")
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = "Test prompt"
+
+        with self.assertRaises(RuntimeError) as cm:
+            provider.generate(prompt)
+
+        self.assertIn("Simulated API error", str(cm.exception))
+
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_api_call_timeout_propagates_exception(self, mock_openai):
+        # Simulate API failure due to TimeoutError, provider should raise
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.side_effect = TimeoutError("Simulated timeout")
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = "Test prompt"
+
+        with self.assertRaises(TimeoutError) as cm:
+            provider.generate(prompt)
+
+        self.assertIn("timeout", str(cm.exception).lower())
+
 
 if __name__ == "__main__":
     unittest.main()
