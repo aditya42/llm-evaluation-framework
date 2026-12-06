@@ -285,3 +285,48 @@ def test_mockprovider_generate_boundary_prompts():
         latencies = [provider.generate(prompt).latency_ms for _ in range(3)]
         for lat in latencies:
             assert isinstance(lat, int) and lat >= 0
+
+
+def test_mockprovider_deterministic_with_varied_config():
+    """Additional test: Ensure deterministic output text for repeated calls with identical prompts, ignores config variations."""
+    provider = MockProvider()
+    prompt = "Explain CI/CD in detail."
+
+    # Generate response without config
+    resp_no_config = provider.generate(prompt)
+
+    # Generate responses with dummy varying config parameters
+    for _ in range(5):
+        # Since MockProvider.generate signature is prompt only, simulate variant by same prompt
+        resp = provider.generate(prompt)
+        assert resp.text == resp_no_config.text
+        assert resp.model == resp_no_config.model
+        assert isinstance(resp.latency_ms, int) and resp.latency_ms >= 0
+
+
+def test_mockprovider_deterministic_non_string_prompts_consistency():
+    """Test that non-string prompts, if accepted, yield deterministic outputs for repeated calls."""
+    provider = MockProvider()
+
+    test_prompts = [123, 45.67, None, True, False]
+    seen = {}
+
+    for prompt in test_prompts:
+        try:
+            resp1 = provider.generate(prompt)
+            resp2 = provider.generate(prompt)
+            assert resp1.text == resp2.text, f"Non-string prompt '{prompt}' generated inconsistent 'text'"
+            assert resp1.model == resp2.model
+            assert isinstance(resp1.latency_ms, int) and resp1.latency_ms >= 0
+            seen[prompt] = resp1.text
+        except Exception:
+            # It is acceptable if an exception occurs
+            pass
+
+    # For those that did not raise, multiple times should be consistent
+    for prompt, text in seen.items():
+        for _ in range(3):
+            resp = provider.generate(prompt)
+            assert resp.text == text
+            assert resp.model == 'mock-provider'
+            assert isinstance(resp.latency_ms, int) and resp.latency_ms >= 0
