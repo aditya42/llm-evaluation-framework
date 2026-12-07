@@ -27,6 +27,20 @@ def test_mockprovider_deterministic_outputs():
         # latency_ms should be int and non-negative
         assert isinstance(response2.latency_ms, int) and response2.latency_ms >= 0
 
+        # Additional schema and data correctness checks
+        for resp in (response1, response2):
+            # Validate presence of attributes
+            assert hasattr(resp, "text"), "Response must have text attribute"
+            assert hasattr(resp, "latency_ms"), "Response must have latency_ms attribute"
+            assert hasattr(resp, "model"), "Response must have model attribute"
+
+            # Validate types
+            assert isinstance(resp.text, str), "Response.text must be string"
+            assert isinstance(resp.latency_ms, int), "Response.latency_ms must be int"
+            assert resp.latency_ms >= 0, "Response.latency_ms must be non-negative"
+            assert isinstance(resp.model, str), "Response.model must be string"
+            assert resp.model == "mock-provider", "Response.model must be exactly 'mock-provider'"
+
 
 def test_mockprovider_response_schema_and_types():
     provider = MockProvider()
@@ -240,6 +254,12 @@ def test_mockprovider_generate_deterministic_schema_conformity():
         assert response2.text == response.text, "Deterministic 'text' failed"
         assert response2.model == response.model, "Deterministic 'model' failed"
         assert isinstance(response2.latency_ms, int) and response2.latency_ms >= 0, "Latency_ms is non-negative int"
+
+        # Additional schema checks on repeated response
+        for resp in (response, response2):
+            assert hasattr(resp, "text") and isinstance(resp.text, str) and resp.text != ''
+            assert hasattr(resp, "latency_ms") and isinstance(resp.latency_ms, int) and resp.latency_ms >= 0
+            assert hasattr(resp, "model") and isinstance(resp.model, str) and resp.model == "mock-provider"
 
         seen_responses[prompt] = response.text
 
