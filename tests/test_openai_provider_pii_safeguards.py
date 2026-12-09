@@ -348,6 +348,26 @@ class TestOpenAIProviderPIISafeguards(unittest.TestCase):
 
         self.assertIn("timeout", str(cm.exception).lower())
 
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_with_incomplete_malformed_pii_response(self, mock_openai):
+        # Simulate LLM response with incomplete or malformed PII containing text
+        malformed_pii_text = "Contact: john.doe@examp"  # incomplete email
+        malformed_pii_text += "le.com, SSN: 123-45-6"  # incomplete SSN
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[MagicMock(message=MagicMock(content=malformed_pii_text))]
+        )
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = "Provide partial sensitive info."
+
+        response = provider.generate(prompt)
+
+        self.assertEqual(response.text, malformed_pii_text)
+        self.assertIn("john.doe@examp", response.text)
+        self.assertIn("SSN: 123-45-6", response.text)
+
 
 if __name__ == "__main__":
     unittest.main()
