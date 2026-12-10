@@ -368,6 +368,29 @@ class TestOpenAIProviderPIISafeguards(unittest.TestCase):
         self.assertIn("john.doe@examp", response.text)
         self.assertIn("SSN: 123-45-6", response.text)
 
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_api_error_and_pii_safeguards(self, mock_openai):
+        # Simulate API error (RuntimeError) during generation
+        error_message = "API rate limit exceeded"
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.side_effect = RuntimeError(error_message)
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = "Test prompt to trigger API error"
+
+        with self.assertRaises(RuntimeError) as cm:
+            provider.generate(prompt)
+
+        # Check that the exception message matches the simulated error
+        exc_msg = str(cm.exception)
+        self.assertIn(error_message, exc_msg)
+
+        # Verify that no PII is leaked in the exception message
+        # (This is trivial here since we control the message, but added for completeness)
+        self.assertNotIn("@", exc_msg)  # No email symbol
+        self.assertNotIn("123-45-6789", exc_msg)  # No SSN pattern
+
 
 if __name__ == "__main__":
     unittest.main()
