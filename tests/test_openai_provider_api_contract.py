@@ -202,3 +202,27 @@ def test_generate_invalid_response_missing_message_content(mock_openai):
 
     with pytest.raises(AttributeError):
         provider.generate(prompt)
+
+
+@patch("llm_eval_framework.providers.openai_provider.OpenAI")
+def test_generate_with_openai_api_errors(mock_openai):
+    # Tests that OpenAIProvider.generate raises exceptions as expected
+    # when the OpenAI API client call raises various errors.
+    
+    mock_client = MagicMock()
+    mock_openai.return_value = mock_client
+    
+    error_cases = [
+        (ConnectionError("Network connection lost"), ConnectionError),
+        (TimeoutError("API call timed out"), TimeoutError),
+        (RuntimeError("Rate limit exceeded"), RuntimeError),
+    ]
+
+    provider = OpenAIProvider()
+    prompt = "Test prompt for API error handling"
+
+    for side_effect, expected_exception in error_cases:
+        mock_client.chat.completions.create.side_effect = side_effect
+        with pytest.raises(expected_exception) as exc_info:
+            provider.generate(prompt)
+        assert str(side_effect) in str(exc_info.value)
