@@ -350,3 +350,53 @@ def test_mockprovider_deterministic_non_string_prompts_consistency():
             assert resp.text == text
             assert resp.model == 'mock-provider'
             assert isinstance(resp.latency_ms, int) and resp.latency_ms >= 0
+
+
+def test_mockprovider_generate_deterministic_schema_conformity_new():
+    """New test: Verify deterministic generation from MockProvider with strict schema and correctness on repeated calls."""
+    provider = MockProvider()
+    sample_prompts = [
+        "Explain CI/CD",
+        "What is regression testing?",
+        "Describe hallucination in LLMs",
+        "",
+        "1234567890",
+        "Special chars !@#$%^&*()",
+        "The quick brown fox jumps over the lazy dog",
+        "Repeat prompt to confirm determinism"
+    ]
+
+    for prompt in sample_prompts:
+        first_response = provider.generate(prompt)
+
+        # Assert schema presence
+        assert hasattr(first_response, 'text'), "Response missing 'text' field"
+        assert hasattr(first_response, 'latency_ms'), "Response missing 'latency_ms' field"
+        assert hasattr(first_response, 'model'), "Response missing 'model' field"
+
+        # Assert schema types
+        assert isinstance(first_response.text, str), "Response.text must be a string"
+        assert isinstance(first_response.latency_ms, int), "Response.latency_ms must be an int"
+        assert first_response.latency_ms >= 0, "Response.latency_ms must be non-negative"
+        assert isinstance(first_response.model, str), "Response.model must be a string"
+        assert first_response.model == "mock-provider", "Response.model must be 'mock-provider'"
+        assert first_response.text != '', "Response.text must not be empty"
+
+        # Repeat generation and verify deterministic output and schema compliance
+        for _ in range(3):
+            new_response = provider.generate(prompt)
+
+            # Check deterministic text and model
+            assert new_response.text == first_response.text, f"Text output differs on repeated call for prompt '{prompt}'"
+            assert new_response.model == first_response.model, f"Model output differs on repeated call for prompt '{prompt}'"
+
+            # latency_ms may vary but must be int and non-negative
+            assert isinstance(new_response.latency_ms, int) and new_response.latency_ms >= 0
+
+            # Validate schema on repeated calls
+            assert hasattr(new_response, 'text'), "Repeated response missing 'text'"
+            assert hasattr(new_response, 'latency_ms'), "Repeated response missing 'latency_ms'"
+            assert hasattr(new_response, 'model'), "Repeated response missing 'model'"
+            assert isinstance(new_response.text, str) and new_response.text != '', "Repeated response.text invalid"
+            assert isinstance(new_response.latency_ms, int) and new_response.latency_ms >= 0, "Repeated response.latency_ms invalid"
+            assert isinstance(new_response.model, str) and new_response.model == 'mock-provider', "Repeated response.model invalid"
