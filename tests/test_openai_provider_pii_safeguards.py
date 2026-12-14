@@ -391,6 +391,26 @@ class TestOpenAIProviderPIISafeguards(unittest.TestCase):
         self.assertNotIn("@", exc_msg)  # No email symbol
         self.assertNotIn("123-45-6789", exc_msg)  # No SSN pattern
 
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_with_non_string_prompt_raises(self, mock_openai):
+        # Test provider behavior when prompt is not a string (e.g., list), expect exception
+        mock_client = MagicMock()
+        # Emulate client raising TypeError when passed non-string prompt
+        mock_client.chat.completions.create.side_effect = TypeError("Prompt must be a string")
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+        prompt = ["This", "is", "a", "list"]  # Invalid prompt type
+
+        with self.assertRaises(TypeError) as cm:
+            provider.generate(prompt)
+
+        exc_msg = str(cm.exception)
+        self.assertIn("Prompt must be a string", exc_msg)
+        # Confirm no PII is leaked in exception message
+        self.assertNotIn("@", exc_msg)
+        self.assertNotIn("123-45-6789", exc_msg)
+
 
 if __name__ == "__main__":
     unittest.main()
