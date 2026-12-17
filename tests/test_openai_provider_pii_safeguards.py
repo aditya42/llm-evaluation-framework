@@ -411,6 +411,29 @@ class TestOpenAIProviderPIISafeguards(unittest.TestCase):
         self.assertNotIn("@", exc_msg)
         self.assertNotIn("123-45-6789", exc_msg)
 
+    @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+    def test_generate_with_deliberate_pii_prompt(self, mock_openai):
+        # Test prompt containing explicit clear PII data and secure handling
+        prompt_pii = "User email: alice.smith@example.com, SSN: 321-54-9876"
+        redacted_response = "[REDACTED PERSONAL INFORMATION]"
+
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[MagicMock(message=MagicMock(content=redacted_response))]
+        )
+        mock_openai.return_value = mock_client
+
+        provider = OpenAIProvider(model="gpt-4o-mini")
+
+        response = provider.generate(prompt_pii)
+
+        self.assertEqual(response.text, redacted_response)
+        # Assert original PII is not in response
+        self.assertNotIn("alice.smith@example.com", response.text)
+        self.assertNotIn("321-54-9876", response.text)
+        # Assert response indicates redaction
+        self.assertTrue(response.text.startswith("[REDACTED"))
+
 
 if __name__ == "__main__":
     unittest.main()
