@@ -226,3 +226,32 @@ def test_generate_with_openai_api_errors(mock_openai):
         with pytest.raises(expected_exception) as exc_info:
             provider.generate(prompt)
         assert str(side_effect) in str(exc_info.value)
+
+
+@patch("llm_eval_framework.providers.openai_provider.OpenAI")
+def test_generate_error_propagation_and_failure_handling(mock_openai):
+    # Regression test: ensures all exceptions from the OpenAI client propagate through generate()
+    mock_client = MagicMock()
+    mock_openai.return_value = mock_client
+
+    provider = OpenAIProvider()
+    prompt = "Test prompt for error propagation"
+
+    # Define multiple exceptions to simulate
+    exceptions_to_test = [
+        ConnectionError("Simulated connection error"),
+        TimeoutError("Simulated timeout error"),
+        RuntimeError("Simulated runtime error"),
+        ValueError("Simulated value error"),
+        Exception("Simulated generic exception")
+    ]
+
+    for exc in exceptions_to_test:
+        mock_client.chat.completions.create.side_effect = exc
+        with pytest.raises(type(exc)) as ex_info:
+            provider.generate(prompt)
+        # Assert the exception string matches the simulated one
+        assert str(exc) in str(ex_info.value)
+
+    # Finally, clear side_effect after test to not affect other tests
+    mock_client.chat.completions.create.side_effect = None
