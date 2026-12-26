@@ -110,6 +110,27 @@ def test_generate_with_very_large_prompt_passes(mock_openai):
 
 
 @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+def test_generate_with_special_character_prompt(mock_openai):
+    # Test prompts with special Unicode characters and symbols
+    mock_client = MagicMock()
+    mock_openai.return_value = mock_client
+    mock_response = MagicMock()
+    mock_response.choices = [MagicMock()]
+    mock_response.choices[0].message.content = "Special chars response"
+    mock_client.chat.completions.create.return_value = mock_response
+
+    provider = OpenAIProvider()
+    prompt = "Here are some special characters: ñ, ü, 漢字, 😊, ©, ®"
+    response = provider.generate(prompt)
+
+    mock_client.chat.completions.create.assert_called_once()
+    call_kwargs = mock_client.chat.completions.create.call_args[1]
+    messages = call_kwargs["messages"]
+    assert messages[0]["content"] == prompt
+    assert response.text == "Special chars response"
+
+
+@patch("llm_eval_framework.providers.openai_provider.OpenAI")
 def test_generate_with_pii_containing_prompt(mock_openai):
     # Simulate a prompt containing PII, e.g., an email and phone number
     mock_client = MagicMock()
