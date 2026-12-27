@@ -50,3 +50,78 @@ def test_keyword_coverage_passes_exactly_at_min_score():
     assert result.passed is True
     assert set(result.details["matched_keywords"]) == {"alpha", "beta"}
     assert result.details["min_score"] == min_score
+
+
+def test_keyword_coverage_case_sensitivity():
+    keywords = ["Test", "Case", "Sensitive"]
+    actual_text_lower = "this is a test case sensitive check"
+    actual_text_mixed = "This is a Test Case Sensitive Check"
+
+    # evaluator with case_sensitive=False should match all regardless of case
+    evaluator_insensitive = KeywordCoverageEvaluator(min_score=1.0, case_sensitive=False)
+    result_insensitive_lower = evaluator_insensitive.evaluate(
+        expected="",
+        actual=actual_text_lower,
+        metadata={"required_keywords": keywords},
+    )
+    result_insensitive_mixed = evaluator_insensitive.evaluate(
+        expected="",
+        actual=actual_text_mixed,
+        metadata={"required_keywords": keywords},
+    )
+    assert result_insensitive_lower.score == 1.0
+    assert result_insensitive_lower.passed
+    assert set(result_insensitive_lower.details["matched_keywords"]) == {kw.lower() for kw in keywords}
+
+    # evaluator with case_sensitive=True should only match exact case
+    evaluator_sensitive = KeywordCoverageEvaluator(min_score=1.0, case_sensitive=True)
+    # actual text missing exact case of "Sensitive"
+    actual_text_wrong_case = "This is a Test Case sensitive check"
+    result_sensitive_partial = evaluator_sensitive.evaluate(
+        expected="",
+        actual=actual_text_wrong_case,
+        metadata={"required_keywords": keywords},
+    )
+    # Should only match "Test" and "Case" exactly, not "Sensitive"
+    assert not result_sensitive_partial.passed
+    assert result_sensitive_partial.score == 2 / 3
+    assert set(result_sensitive_partial.details["matched_keywords"]) == {"Test", "Case"}
+
+    # actual text with exact case matches all
+    result_sensitive_full = evaluator_sensitive.evaluate(
+        expected="",
+        actual=actual_text_mixed,
+        metadata={"required_keywords": keywords},
+    )
+    assert result_sensitive_full.passed
+    assert result_sensitive_full.score == 1.0
+    assert set(result_sensitive_full.details["matched_keywords"]) == set(keywords)
+
+
+def test_keyword_coverage_partial_matching_edge_cases():
+    # Overlapping keywords
+    keywords = ["test", "testing", "tested"]
+    actual = "This is a testing scenario where tests were conducted and tested properly."
+
+    evaluator = KeywordCoverageEvaluator(min_score=1.0, case_sensitive=False)
+    result = evaluator.evaluate(
+        expected="",
+        actual=actual,
+        metadata={"required_keywords": keywords},
+    )
+    # All keywords present as substrings
+    assert result.passed
+    assert result.score == 1.0
+    matched_set = set(result.details["matched_keywords"])
+    assert matched_set == set(k.lower() for k in keywords)
+
+    # Partial match: missing one keyword
+    keywords = ["test", "unique"]
+    result = evaluator.evaluate(
+        expected="",
+        actual=actual,
+        metadata={"required_keywords": keywords},
+    )
+    assert not result.passed
+    assert result.score == 0.5
+    assert set(result.details["matched_keywords"]) == {"test"}
