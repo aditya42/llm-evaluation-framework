@@ -57,6 +57,27 @@ def test_generate_with_empty_string_prompt(mock_openai):
 
 
 @patch("llm_eval_framework.providers.openai_provider.OpenAI")
+def test_generate_with_whitespace_only_prompt_passes(mock_openai):
+    # Test that whitespace only prompt strings are passed through correctly
+    mock_client = MagicMock()
+    mock_openai.return_value = mock_client
+    mock_response = MagicMock()
+    mock_response.choices = [MagicMock()]
+    mock_response.choices[0].message.content = "Whitespace prompt response"
+    mock_client.chat.completions.create.return_value = mock_response
+
+    provider = OpenAIProvider()
+    prompt = "   \t\n  "
+    response = provider.generate(prompt)
+
+    mock_client.chat.completions.create.assert_called_once()
+    call_kwargs = mock_client.chat.completions.create.call_args[1]
+    messages = call_kwargs["messages"]
+    assert messages[0]["content"] == prompt
+    assert response.text == "Whitespace prompt response"
+
+
+@patch("llm_eval_framework.providers.openai_provider.OpenAI")
 def test_generate_with_none_prompt_raises_type_error(mock_openai):
     mock_client = MagicMock()
     mock_openai.return_value = mock_client
@@ -74,7 +95,7 @@ def test_generate_with_none_prompt_raises_type_error(mock_openai):
 @patch("llm_eval_framework.providers.openai_provider.OpenAI")
 def test_generate_with_non_string_prompt_types_raise_type_error(mock_openai):
     # Consolidated test for various non-string prompt types raising TypeError
-    non_string_prompts = [12345, ["list", "not", "string"], {"key": "value"}]
+    non_string_prompts = [12345, ["list", "not", "string"], {"key": "value"}, 3.1415, True]
 
     for prompt in non_string_prompts:
         mock_client = MagicMock()
