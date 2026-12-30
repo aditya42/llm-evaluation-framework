@@ -125,3 +125,39 @@ def test_keyword_coverage_partial_matching_edge_cases():
     assert not result.passed
     assert result.score == 0.5
     assert set(result.details["matched_keywords"]) == {"test"}
+
+
+def test_keyword_coverage_at_min_score_boundary_pass():
+    # Keywords: 3 total, 2 present in actual, min_score=0.66
+    keywords = ["key1", "key2", "key3"]
+    actual = "This contains key1 and key2 but no third key."
+    min_score = 2 / 3
+    evaluator = KeywordCoverageEvaluator(min_score=min_score, case_sensitive=False)
+    result = evaluator.evaluate(
+        expected="",
+        actual=actual,
+        metadata={"required_keywords": keywords},
+    )
+    expected_score = 2 / 3
+    assert result.score == expected_score
+    assert result.passed is True
+    assert set(result.details["matched_keywords"]) == {"key1", "key2"}
+    assert result.details["min_score"] == min_score
+
+
+def test_keyword_coverage_below_min_score_fails():
+    # Keywords: 4 total, 2 present, min_score=0.6
+    keywords = ["alpha", "beta", "gamma", "delta"]
+    actual = "This text includes alpha and beta but not others."
+    min_score = 0.6  # 2/4=0.5 < 0.6 should fail
+    evaluator = KeywordCoverageEvaluator(min_score=min_score)
+    result = evaluator.evaluate(
+        expected="",
+        actual=actual,
+        metadata={"required_keywords": keywords},
+    )
+    expected_score = 2 / 4
+    assert result.score == expected_score
+    assert result.passed is False
+    assert set(result.details["matched_keywords"]) == {"alpha", "beta"}
+    assert result.details["min_score"] == min_score
