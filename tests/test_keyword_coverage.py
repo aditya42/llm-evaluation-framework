@@ -161,3 +161,12 @@ def test_keyword_coverage_below_min_score_fails():
     assert result.passed is False
     assert set(result.details["matched_keywords"]) == {"alpha", "beta"}
     assert result.details["min_score"] == min_score
+
+
+def test_keyword_coverage_handles_none_required_keywords():
+    evaluator = KeywordCoverageEvaluator()
+    # None value for required_keywords should be handled gracefully as empty list
+    result_none = evaluator.evaluate(expected="", actual="Any text", metadata={"required_keywords": None})
+    assert result_none.passed is True
+    assert result_none.score == 1.0
+    assert result_none.details.get("reason") == "No keywords required"
