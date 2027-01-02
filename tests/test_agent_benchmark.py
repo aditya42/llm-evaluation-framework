@@ -14,3 +14,10 @@ def test_wrong_arguments():
 
 def test_unauthorized():
     assert not evaluate(CASES,[{**GOOD,"observed_tools":["deploy"]}])["passed"]
+
+# Regression test for unauthorized main tool detection
+def test_unauthorized_main_tool():
+    unauthorized_output = {**GOOD, "tool": "deploy", "observed_tools": ["get_test_coverage"]}
+    result = evaluate(CASES, [unauthorized_output])
+    assert not result["passed"]
+    assert result["cases"][0]["unauthorized"]
